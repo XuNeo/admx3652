@@ -121,7 +121,7 @@ static bool same_request(const struct request* a, const struct request* b)
 
 /* Only instrument commands use this pending slot. Queries are always fresh.
  * An in-flight retry waits for the first reply. A completed mutation with
- * the same ID must match byte for byte before replay.
+ * the same opcode and ID must match byte for byte before replay.
  */
 static bool admit_command(struct service* s, const struct request* cmd, uint8_t op)
 {
@@ -136,7 +136,7 @@ static bool admit_command(struct service* s, const struct request* cmd, uint8_t 
     bool query = op == DVM_CMD_GET || op == DVM_CMD_GET_CALIBRATION
         || op == DVM_CMD_GET_CAL_POINT || op == DVM_CMD_GET_SELF_CAL
         || op == DVM_CMD_GET_SELF_RATES;
-    if (query || !s->last.len || cmd->body[1] != s->last.body[1])
+    if (query || !s->last.len || memcmp(cmd->body, s->last.body, DVM_COMMAND_HEADER_SIZE))
         return true;
     if (same_request(&s->last, cmd)) {
         memcpy(s->link.reply, s->last_reply, s->last_reply_len);

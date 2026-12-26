@@ -1248,6 +1248,11 @@ static void startup_storage_failure(void)
 static void command_admission(void)
 {
     const struct request pending = { .body = { DVM_TYPE_COMMAND | DVM_CMD_STOP, 41 }, .len = 2 };
+    /* A new client may choose the previous PAUSE_DATA ID for STOP. */
+    struct service paused = { .last = { .body = { DVM_TYPE_COMMAND | DVM_CMD_PAUSE_DATA, 41 }, .len = 2 } };
+    receive_command(&paused, &pending);
+    assert(paused.op == DVM_CMD_STOP && !paused.link.reply_len);
+
     const uint8_t busy_ops[] = { DVM_CMD_STOP, AUTO_RANGE, CALIBRATION };
     for (unsigned int op = 0; op <= DVM_CODE_MASK; op++) {
         if (op == DVM_CMD_SHELL_OPEN || op == DVM_CMD_SHELL_INPUT || op == DVM_CMD_SHELL_CLOSE)
