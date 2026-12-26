@@ -335,11 +335,7 @@ static clock_t remaining_ticks(const struct dvm_calibration* cal)
 {
     uint32_t timeout_ms = CAL_TIMEOUT_MS;
     if (cal->request.op == DVM_CMD_SELF_CAL) {
-        uint32_t rate = dvm_self_rate(&cal->self_job);
-        uint32_t samples = cal->self_job.stage == DVM_SELF_HIGH
-            ? DVM_SELF_HIGH_SAMPLES
-            : DVM_SELF_LOW_SAMPLES;
-        timeout_ms = DVM_SELF_DISCARD_MS + samples * 1000000u / rate + 2000;
+        timeout_ms = DVM_SELF_DISCARD_MS + DVM_SELF_SAMPLE_MS + 2000;
     }
     clock_t elapsed = clock_systime_ticks() - cal->started;
     clock_t limit = MSEC2TICK(timeout_ms);

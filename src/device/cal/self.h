@@ -7,8 +7,7 @@
 #define DVM_SELF_LOW_ACTUAL_MHZ 49960u
 #define DVM_SELF_MAX_RATE_MHZ 12500000u
 #define DVM_SELF_DISCARD_MS 100u /* Short experiment, not a stability guarantee. */
-#define DVM_SELF_LOW_SAMPLES 64u
-#define DVM_SELF_HIGH_SAMPLES 2048u
+#define DVM_SELF_SAMPLE_MS 200u
 
 /* Native record: 88 bytes, Q24.8 means in the default ADC code domain.
  * rate_mhz == 0 is inactive. Frontend gain is always x1 (gain index 0).
@@ -51,7 +50,7 @@ struct dvm_self_job {
     struct dvm_self_table candidate;
     uint64_t sum;
     uint64_t low_before_sum;
-    uint64_t high_sum;
+    uint32_t samples; /* Target for the current stage, excluding discarded frames. */
     uint32_t discard;
     uint32_t count;
     uint8_t point;

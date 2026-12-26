@@ -143,12 +143,11 @@ static void check_management(void)
 static void check_self_timeout(void)
 {
     const uint32_t rates[] = { 120000, 1000000, 12500000 };
-    const unsigned int timeouts[] = { 230, 90, 90 };
     struct dvm_cal_request req = { .op = DVM_CMD_SELF_CAL, .channel = 0 };
     expire_wait = true;
     for (unsigned int i = 0; i < sizeof(rates) / sizeof(rates[0]); i++) {
         req.rate_mhz = rates[i];
-        expected_timeout = timeouts[i];
+        expected_timeout = 90;
         assert(dvm_cal_local_command(&req, NULL) == -ETIMEDOUT);
         expect_pending(&req);
         assert(!dvm_cal_reserve_uart());

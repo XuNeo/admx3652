@@ -951,7 +951,7 @@ static void check_self_timeout(bool high)
     if (high) {
         struct adc_msg_s sample = { .am_data = 0x800000 };
         struct dvm_acquisition_span span = { .records = &sample, .count = 1 };
-        for (unsigned int i = 0; i < DVM_SELF_LOW_SAMPLES + 5; i++)
+        for (unsigned int i = 0; i < 10 + 5; i++)
             assert(dvm_cal_consume(&cal, &acquisition, &span) == 0);
         assert(!capturing);
         drain_fifo(&cal, &acquisition);
@@ -959,8 +959,8 @@ static void check_self_timeout(bool high)
         assert(cal.self_job.stage == DVM_SELF_HIGH);
     }
 
-    /* 100 ms discard + 2 s margin + either 1281 or 163 ms of samples. */
-    unsigned int timeout = high ? 2263 : 3381;
+    /* Both phases have a 100 ms discard, 200 ms window and 2 s margin. */
+    unsigned int timeout = 2300;
     now += MSEC2TICK(timeout) - 1;
     assert(dvm_cal_handler_advance(&cal, &acquisition, &normal) == 0 && capturing);
     now++;

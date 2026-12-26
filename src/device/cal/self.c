@@ -68,12 +68,24 @@ uint16_t dvm_self_dac(const struct dvm_self_job* job)
     return SELF_DAC_START + SELF_DAC_STEP * job->point;
 }
 
+/* Round up to whole conversions at the actual ADC rate. */
+static uint32_t self_frames(uint32_t rate_mhz, uint32_t ms)
+{
+    return ((uint64_t)rate_mhz * ms + SELF_FRAME_DIVISOR - 1) / SELF_FRAME_DIVISOR;
+}
+
 static void self_reset_stage(struct dvm_self_job* job)
 {
+    uint32_t rate = dvm_self_rate(job);
     job->sum = 0;
     job->count = 0;
-    uint64_t frames_scaled = (uint64_t)dvm_self_rate(job) * DVM_SELF_DISCARD_MS;
-    job->discard = (frames_scaled + SELF_FRAME_DIVISOR - 1) / SELF_FRAME_DIVISOR;
+    job->discard = self_frames(rate, DVM_SELF_DISCARD_MS);
+    job->samples = self_frames(rate, DVM_SELF_SAMPLE_MS);
+}
+
+static uint32_t self_mean_q8(uint64_t sum, uint32_t count)
+{
+    return (sum * SELF_Q_SCALE + count / 2) / count;
 }
 
 enum dvm_self_progress dvm_self_fail(struct dvm_self_job* job,
@@ -133,8 +145,7 @@ enum dvm_self_progress dvm_self_consume(struct dvm_self_job* job,
     }
 
     job->sum += code;
-    uint32_t samples = job->stage == DVM_SELF_HIGH ? DVM_SELF_HIGH_SAMPLES : DVM_SELF_LOW_SAMPLES;
-    if (++job->count < samples) {
+    if (++job->count < job->samples) {
         return DVM_SELF_COLLECTING;
     }
 
@@ -142,11 +153,10 @@ enum dvm_self_progress dvm_self_consume(struct dvm_self_job* job,
         job->low_before_sum = job->sum;
         job->stage = DVM_SELF_HIGH;
     } else if (job->stage == DVM_SELF_HIGH) {
-        job->high_sum = job->sum;
+        job->candidate.point[job->point].high = self_mean_q8(job->sum, job->count);
         job->stage = DVM_SELF_LOW_AFTER;
     } else {
         unsigned int point = job->point;
-        job->candidate.point[point].high = (job->high_sum * SELF_Q_SCALE + DVM_SELF_HIGH_SAMPLES / 2u) / DVM_SELF_HIGH_SAMPLES;
 
         /* Equal low counts/rates and equal phase discard durations place the
          * high-stage center halfway between low-stage centers. Thus N/rate
@@ -157,7 +167,7 @@ enum dvm_self_progress dvm_self_consume(struct dvm_self_job* job,
          * domain: low codes are the equivalent raw reference, not uV values.
          */
         uint64_t low_sum = job->low_before_sum + job->sum;
-        job->candidate.point[point].low = (low_sum * SELF_Q_SCALE + DVM_SELF_LOW_SAMPLES) / (2u * DVM_SELF_LOW_SAMPLES);
+        job->candidate.point[point].low = self_mean_q8(low_sum, 2 * job->count);
 
         if (point != 0
             && (job->candidate.point[point].high <= job->candidate.point[point - 1].high

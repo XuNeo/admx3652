@@ -1,5 +1,4 @@
 #include "local.h"
-#include "self.h"
 
 #include <errno.h>
 #include <pthread.h>
@@ -54,16 +53,6 @@ static uint8_t reply_size(const struct dvm_cal_request* request)
     }
 }
 
-static unsigned int timeout_seconds(const struct dvm_cal_request* request)
-{
-    if (request->op != DVM_CMD_SELF_CAL)
-        return 12;
-    if (request->rate_mhz <= DVM_SELF_LOW_RATE_MHZ)
-        return 90;
-    unsigned int seconds = 60 + 20480000ull / request->rate_mhz;
-    return seconds < 90 ? 90 : seconds;
-}
-
 int dvm_cal_local_command(const struct dvm_cal_request* request,
     void* body)
 {
@@ -72,7 +61,8 @@ int dvm_cal_local_command(const struct dvm_cal_request* request,
     struct timespec deadline;
     if (clock_gettime(CLOCK_MONOTONIC, &deadline) < 0)
         return -errno;
-    deadline.tv_sec += timeout_seconds(request);
+    /* The same 30 timed stages run at every self-calibration rate. */
+    deadline.tv_sec += request->op == DVM_CMD_SELF_CAL ? 90 : 12;
     int ret = 0;
     pthread_mutex_lock(&g_local.lock);
     if (!g_local.online) {
