@@ -24,7 +24,9 @@ static unsigned int calibration_config_count;
 static const struct dvm_config* normal_config;
 static const struct dvm_calibration* save_watch;
 static struct dvm_cal_store before_save[2];
-static struct adc_msg_s fifo[69];
+/* Each external calibration phase discards 16 conversions and averages 64. */
+#define STEP_SAMPLES (16u + 64u)
+static struct adc_msg_s fifo[STEP_SAMPLES + 1];
 static size_t fifo_count;
 static size_t fifo_read;
 static clock_t now = 1;
@@ -295,15 +297,15 @@ static void run_zero(bool overrun)
     assert(dvm_cal_handler_start(&cal, &acquisition, &normal) == 0);
     assert(dvm_cal_handler_active(&cal) && cal.local);
 
-    struct adc_msg_s rows[68];
-    for (unsigned int i = 0; i < 68; i++)
+    struct adc_msg_s rows[STEP_SAMPLES];
+    for (unsigned int i = 0; i < STEP_SAMPLES; i++)
         rows[i] = (struct adc_msg_s) { 0, 0x800000 + i };
 
     for (unsigned int step = 0; step < 3; step++) {
         struct dvm_acquisition_span span = { .records = rows, .count = 64 };
         assert(dvm_cal_consume(&cal, &acquisition, &span) == 0);
         span.records = rows + 64;
-        span.count = 4;
+        span.count = STEP_SAMPLES - 64;
         assert(dvm_cal_consume(&cal, &acquisition, &span) == 0);
         assert(dvm_cal_handler_active(&cal) && !capturing);
         assert(saves == previous_saves);
@@ -345,15 +347,15 @@ static void run_gain(bool fail_save)
         cal.active[1].pending_zero_code[g] = 0x800000;
     }
     assert(dvm_cal_handler_start(&cal, &acquisition, &normal) == 0);
-    struct adc_msg_s rows[68];
+    struct adc_msg_s rows[STEP_SAMPLES];
     for (unsigned int step = 0; step < 3; step++) {
         uint32_t code = step == 2 ? 0x800000 : 0x800000 + 2000000ull * 0x800000 / 2400000;
-        for (unsigned int i = 0; i < 68; i++)
+        for (unsigned int i = 0; i < STEP_SAMPLES; i++)
             rows[i] = (struct adc_msg_s) { 0, code };
         struct dvm_acquisition_span span = { .records = rows, .count = 64 };
         assert(dvm_cal_consume(&cal, &acquisition, &span) == 0);
         span.records = rows + 64;
-        span.count = 4;
+        span.count = STEP_SAMPLES - 64;
         assert(dvm_cal_consume(&cal, &acquisition, &span) == 0);
         assert(!capturing && saves == previous_saves);
         tail = -EAGAIN;
@@ -415,7 +417,7 @@ static void check_bad_span(bool late, bool saturation)
             rows[i] = (struct adc_msg_s) { 0, 0x800000 };
         struct dvm_acquisition_span valid = { .records = rows, .count = 64 };
         assert(dvm_cal_consume(&cal, &acquisition, &valid) == 0);
-        valid.count = 4;
+        valid.count = STEP_SAMPLES - 64;
         assert(dvm_cal_consume(&cal, &acquisition, &valid) == 0);
         assert(!capturing);
     }
@@ -439,17 +441,17 @@ static void check_same_span_tail(void)
         assert(dvm_cal_load(&cal) == 0);
         external_request(&cal, 1, 0, false);
         assert(dvm_cal_handler_start(&cal, &acquisition, &normal) == 0);
-        struct adc_msg_s rows[69];
-        for (unsigned int i = 0; i < 69; i++)
+        struct adc_msg_s rows[STEP_SAMPLES + 1];
+        for (unsigned int i = 0; i < STEP_SAMPLES + 1; i++)
             rows[i] = (struct adc_msg_s) { 0, 0x800000 };
         if (kind == 0)
-            rows[68].am_channel = 1;
+            rows[STEP_SAMPLES].am_channel = 1;
         else
-            rows[68].am_data = kind == 1 ? 0 : 0xffffff;
+            rows[STEP_SAMPLES].am_data = kind == 1 ? 0 : 0xffffff;
         struct dvm_acquisition_span span = { .records = rows, .count = 64 };
         assert(dvm_cal_consume(&cal, &acquisition, &span) == 0);
         span.records = rows + 64;
-        span.count = 5; /* The last record follows the completed step. */
+        span.count = STEP_SAMPLES - 64 + 1; /* The last record follows the completed step. */
         assert(dvm_cal_consume(&cal, &acquisition, &span) == 0);
         assert(cal.job.report.reason == DVM_CAL_ADC_ERROR && !capturing);
         tail = -EAGAIN;
@@ -658,7 +660,7 @@ static void check_multipoint_publish(void)
             start_point(&cal, &acquisition, &normal, channel, gain);
             uint32_t code = input_code(gain, 100000);
             for (unsigned int phase = 0; phase < 2; phase++) {
-                queue_samples(code, 68);
+                queue_samples(code, STEP_SAMPLES);
                 consume_fifo(&cal, &acquisition);
                 assert(!capturing);
                 assert(saves == previous);
@@ -719,26 +721,29 @@ static void check_multipoint_failures(void)
             start_point(&cal, &acquisition, &normal, 1, 0);
             uint32_t code = input_code(0, 100000);
             if (phase) {
-                queue_samples(code, 68);
+                queue_samples(code, STEP_SAMPLES);
                 consume_fifo(&cal, &acquisition);
                 drain_fifo(&cal, &acquisition);
                 assert(dvm_cal_handler_advance(&cal, &acquisition, &normal) == 0);
                 assert(cal.job.phase == DVM_CAL_PHASE_VERIFY);
             }
-            size_t count = fault == POINT_MISSING ? 67 : fault >= POINT_TAIL_LOW && fault <= POINT_TAIL_CHANNEL ? 69
-                                                                                                                : 68;
+            size_t count = STEP_SAMPLES;
+            if (fault == POINT_MISSING)
+                count--;
+            else if (fault >= POINT_TAIL_LOW && fault <= POINT_TAIL_CHANNEL)
+                count++;
             queue_samples(code, count);
             if (fault == POINT_INVALID)
-                fifo[67].am_data = -1;
+                fifo[STEP_SAMPLES - 1].am_data = -1;
             if (fault == POINT_TAIL_LOW)
-                fifo[68].am_data = 0;
+                fifo[STEP_SAMPLES].am_data = 0;
             if (fault == POINT_TAIL_HIGH)
-                fifo[68].am_data = 0xffffff;
+                fifo[STEP_SAMPLES].am_data = 0xffffff;
             if (fault == POINT_TAIL_CHANNEL)
-                fifo[68].am_channel = 1;
+                fifo[STEP_SAMPLES].am_channel = 1;
             consume_fifo(&cal, &acquisition);
             if (fault == POINT_MISSING) {
-                assert(capturing && cal.job.stats.count == 67);
+                assert(capturing && cal.job.stats.count == STEP_SAMPLES - 1);
                 now += MSEC2TICK(3000);
                 assert(dvm_cal_handler_advance(&cal, &acquisition, &normal) == 0);
             } else if (fault == POINT_DRAIN_INVALID) {
@@ -771,7 +776,7 @@ static void check_multipoint_save_reload(void)
         unsigned int previous = saves;
         start_point(&cal, &acquisition, &normal, 0, 1);
         for (unsigned int phase = 0; phase < 2; phase++) {
-            queue_samples(input_code(1, 100000), 68);
+            queue_samples(input_code(1, 100000), STEP_SAMPLES);
             consume_fifo(&cal, &acquisition);
             drain_fifo(&cal, &acquisition);
             if (phase) {

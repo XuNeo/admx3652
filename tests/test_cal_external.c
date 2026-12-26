@@ -9,7 +9,7 @@
 #define MID 0x800000u
 #define MAX 0xffffffu
 #define SAMPLES 64u
-#define SETTLING 4u
+#define SETTLING 16u
 #define TOTAL (SETTLING + SAMPLES)
 
 _Static_assert(sizeof(((struct dvm_cal_stats*)0)->sum) == sizeof(uint64_t),
@@ -750,6 +750,6 @@ int main(void)
     check_multipoint_requirements();
     check_multipoint();
     check_curve_invalidation();
-    puts("external_cal: 64/4 samples, gain/multipoint, 1ppm noise, curve isolation passed");
+    puts("external_cal: 64/16 samples, gain/multipoint, 1ppm noise, curve isolation passed");
     return 0;
 }
