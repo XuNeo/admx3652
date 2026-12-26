@@ -453,7 +453,7 @@ static void external_report(void)
     assert(submit(DVM_CMD_CALIBRATE, args, 5) == 1 && step() == 0);
     for (uint8_t i = 0; i < 3; i++) {
         consume(MID + i, 64);
-        consume(MID + i, 4);
+        consume(MID + i, 16);
         drain();
         assert(step() == (i == 2));
     }

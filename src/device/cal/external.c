@@ -5,7 +5,10 @@
 #define ADC_MID 0x800000u
 #define ADC_MAX 0xffffffu
 #define CAL_SAMPLES 64u
-#define CAL_SETTLING 4u
+/* After switching from x10 to x0.1 the first reference window can
+ * still drift past the 5 ppm check. Allow 320 ms at 50 SPS to settle.
+ */
+#define CAL_SETTLING 16u
 #define CAL_TOTAL (CAL_SETTLING + CAL_SAMPLES)
 #define MAX_NOISE_CODES (ADC_MID / 20000) /* 50 ppm of one-sided ADC span. */
 #define MIN_REFERENCE_CODES (ADC_MID / 10000) /* Reject a degenerate slope. */
