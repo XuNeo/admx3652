@@ -9,7 +9,7 @@
 static enum dvm_self_progress stage(struct dvm_self_job* job, uint32_t code,
     unsigned int plus)
 {
-    unsigned int samples = job->stage == DVM_SELF_HIGH ? DVM_SELF_HIGH_SAMPLES : DVM_SELF_LOW_SAMPLES;
+    unsigned int samples = (dvm_self_rate(job) + 4999u) / 5000u; /* 200 ms, rounded up. */
     unsigned int discard = job->discard;
     assert(discard == ((uint64_t)dvm_self_rate(job) * 100 + 999999) / 1000000);
     for (unsigned int i = 0; i < discard; i++) {
@@ -37,6 +37,37 @@ static struct dvm_self_table linear_table(void)
     return table;
 }
 
+static void test_sample_windows(void)
+{
+    static const struct {
+        uint32_t rate;
+        unsigned int samples;
+    } cases[] = {
+        { 1, 1 },
+        { 59920, 12 },
+        { 100000, 20 },
+        { 200000, 40 },
+        { 397500, 80 },
+        { 500000, 100 },
+        { 1000000, 200 },
+        { 2500000, 500 },
+        { 5000000, 1000 },
+        { 10000000, 2000 },
+        { 12500000, 2500 },
+    };
+    for (unsigned int i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+        struct dvm_self_job job;
+        assert(dvm_self_begin(&job, cases[i].rate, 9) == DVM_SELF_COLLECTING);
+        assert(stage(&job, 1000, 1) == DVM_SELF_NEXT);
+        assert(job.low_before_sum == 10001);
+        assert(stage(&job, 1000, 1) == DVM_SELF_NEXT);
+        assert(stage(&job, 1000, 0) == DVM_SELF_NEXT);
+        unsigned int n = cases[i].samples;
+        assert(job.candidate.point[0].high == 1000 * 256 + (256 + n / 2) / n);
+        assert(job.candidate.point[0].low == 1000 * 256 + 13);
+    }
+}
+
 static void test_worker(void)
 {
     struct dvm_self_job job;
@@ -49,10 +80,10 @@ static void test_worker(void)
         assert(dvm_self_dac(&job) == 128 + 12 * i);
         assert(dvm_self_rate(&job) == 49960);
         uint32_t low = 100000 + i * 10000;
-        assert(stage(&job, low - 2, 32) == DVM_SELF_NEXT);
+        assert(stage(&job, low - 2, 5) == DVM_SELF_NEXT);
         assert(job.stage == 1 && dvm_self_rate(&job) == 12500000);
         assert(job.discard == 1250);
-        assert(stage(&job, low + 20, 12) == DVM_SELF_NEXT);
+        assert(stage(&job, low + 20, 15) == DVM_SELF_NEXT);
         assert(job.stage == 2 && dvm_self_rate(&job) == 49960);
         enum dvm_self_progress ret = stage(&job, low + 2, 0);
         assert(ret == (i == 9 ? DVM_SELF_READY : DVM_SELF_NEXT));
@@ -80,10 +111,9 @@ static void test_worker(void)
     assert(stage(&job, 1000, 0) == DVM_SELF_FAILED);
     assert(job.reason == DVM_SELF_REASON_ORDER);
 
-    assert(dvm_self_begin(&job, 1, 0) == DVM_SELF_COLLECTING);
+    assert(dvm_self_begin(&job, 12500000, 0) == DVM_SELF_COLLECTING);
     assert(stage(&job, 0xfffffe, 0) == DVM_SELF_NEXT);
     assert(stage(&job, 0xfffffe, 0) == DVM_SELF_NEXT);
-    assert(job.high_sum == (uint64_t)0xfffffe * 2048);
     assert(stage(&job, 0xfffffe, 0) == DVM_SELF_NEXT);
     assert(job.candidate.point[0].high == 0xfffffe00u);
     assert(job.candidate.point[0].low == 0xfffffe00u);
@@ -232,6 +262,7 @@ static void test_fingerprint(void)
 
 int main(void)
 {
+    test_sample_windows();
     test_worker();
     test_apply();
     test_fingerprint();

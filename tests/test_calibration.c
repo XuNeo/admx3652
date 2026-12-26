@@ -583,9 +583,7 @@ static void deadlines(void)
             drain();
             assert(step() == 0 && capturing);
         }
-        uint32_t collection = stage == 1 ? 2048u * 1000000u / RATE
-                                         : 64u * 1000000u / 49960u;
-        timeout_stage(100 + collection + 2000);
+        timeout_stage(100 + 200 + 2000);
         finish(DVM_RESULT_FAILED, 6, false, true);
         assert(response[0] == DVM_CAL_ADC_ERROR && self_saves == 0);
     }
