@@ -1,0 +1,45 @@
+#
+# For a description of the syntax of this configuration file,
+# see the file kconfig-language.txt in the NuttX tools repository.
+#
+
+config ARCH_BOARD_DAQ1000
+	bool "Analog Devices DAQ1000 board"
+	default y
+	---help---
+		STM32F103CB + AD7175
+
+if ARCH_BOARD_DAQ1000
+
+config DAQ1000_QETIMER
+	int "Timer to use with QE encoder"
+	default 4
+	depends on SENSORS_QENCODER
+
+config DAQ1000_IOEXPANDER
+	bool "Enable IO expander support for daq1000"
+	default n
+	depends on IOEXPANDER
+
+config DAQ1000_PROGMEM_MTD
+	bool "Enable using flash program memory as MTD"
+	default n
+	select MTD
+	select MTD_PARTITION
+	select MTD_PROGMEM
+
+if DAQ1000_PROGMEM_MTD
+
+config PROGMEM_OFFSET
+	int "Flash offset address in KB"
+	default 112
+
+config PROGMEM_SIZE
+	int "Flash size in kB"
+	default 16
+
+endif # DAQ1000_PROGMEM_MTD
+
+endif
+
+source "../../src/Kconfig"

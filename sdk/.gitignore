@@ -1,0 +1,13 @@
+/build/
+/*.egg-info/
+/.venv/
+/sdk/*.egg-info/
+/web/*.egg-info/
+/frontends/node_modules/
+/frontends/dist/
+/web/dvm_web/static/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+__pycache__/
+*.pyc

@@ -1,0 +1,54 @@
+#
+# For a description of the syntax of this configuration file,
+# see the file kconfig-language.txt in the NuttX tools repository.
+#
+
+config DAQ1000_DVM
+	bool "daq1000 dvm application"
+	depends on BUILD_FLAT && !USART1_SERIAL_CONSOLE
+	depends on !NSH_LIBRARY || (NSH_CONSOLE && NSH_READLINE && NSH_BUILTIN_APPS)
+	depends on !NSH_LIBRARY || (!NSH_ALTCONDEV && !FDCLONE_DISABLE && !FDCLONE_STDIO)
+	depends on !NSH_LIBRARY || SCHED_WAITPID
+	select PIPES if NSH_LIBRARY
+	default n
+	---help---
+		Run the DVM service on USART1. With NSH disabled, only the
+		binary UART protocol is available, including calibration.
+
+if DAQ1000_DVM
+
+config DAQ1000_DVM_SERVICE_PROGNAME
+	string "Program name"
+	default "dvm_service"
+	---help---
+		This is the name of the program that will be used when the NSH ELF
+		program is installed.
+
+config DAQ1000_DVM_SERVICE_PRIORITY
+	int "dvm service task priority"
+	default 100
+
+config DAQ1000_DVM_SERVICE_STACKSIZE
+	int "dvm service stack size"
+	default DEFAULT_TASK_STACKSIZE
+
+config DAQ1000_DVM_LOG_ERROR
+	bool "enable dvm error log"
+	default n
+
+config DAQ1000_DVM_LOG_WARN
+	bool "enable dvm warning log"
+	default n
+	depends on DAQ1000_DVM_LOG_ERROR
+
+config DAQ1000_DVM_LOG_INFO
+	bool "enable dvm info log"
+	default n
+	depends on DAQ1000_DVM_LOG_WARN
+
+config DAQ1000_DVM_LOG_DEBUG
+	bool "enable dvm debug log"
+	default n
+	depends on DAQ1000_DVM_LOG_INFO
+
+endif

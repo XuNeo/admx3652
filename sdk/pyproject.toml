@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "daq1000-dvm"
+version = "0.1.0"
+requires-python = ">=3.10"
+dependencies = ["pyserial>=3.5"]
+
+[project.optional-dependencies]
+web = ["fastapi>=0.115,<1", "uvicorn[standard]>=0.32,<1", "numpy>=2,<3"]
+test = ["httpx>=0.27,<1", "httpx2>=0.1,<3"]
+
+[project.scripts]
+dvmctl = "dvm_sdk.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["sdk", "web"]
+include = ["dvm_sdk*", "dvm_web*"]
+
+[tool.setuptools.package-data]
+dvm_web = ["static/*", "static/assets/*"]

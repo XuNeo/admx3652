@@ -1,0 +1,2 @@
+recursive-include frontends/dist *
+include README.md

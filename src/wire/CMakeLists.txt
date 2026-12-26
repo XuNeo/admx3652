@@ -1,0 +1,18 @@
+cmake_minimum_required(VERSION 3.16)
+project(dvm_wire LANGUAGES C)
+
+add_library(dvm_wire STATIC dvm_wire.c)
+target_include_directories(dvm_wire PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+target_compile_features(dvm_wire PUBLIC c_std_99)
+set_target_properties(dvm_wire PROPERTIES C_EXTENSIONS OFF)
+
+include(CTest)
+if(BUILD_TESTING)
+  add_executable(dvm_wire_test test_dvm_wire.c)
+  target_link_libraries(dvm_wire_test PRIVATE dvm_wire)
+  set_target_properties(dvm_wire_test PROPERTIES C_EXTENSIONS OFF)
+  add_test(NAME wire.golden COMMAND dvm_wire_test golden)
+  add_test(NAME wire.bounds COMMAND dvm_wire_test bounds)
+  add_test(NAME wire.data COMMAND dvm_wire_test data)
+  add_test(NAME wire.stream COMMAND dvm_wire_test stream)
+endif()

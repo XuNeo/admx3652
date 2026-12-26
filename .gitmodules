@@ -1,0 +1,8 @@
+[submodule "kernel/nuttx"]
+	path = kernel/nuttx
+	url = https://github.com/XuNeo/incubator-nuttx.git
+	branch = admx3652
+[submodule "kernel/apps"]
+	path = kernel/apps
+	url = https://github.com/XuNeo/incubator-nuttx-apps.git
+	branch = admx3652
